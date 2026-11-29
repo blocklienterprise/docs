@@ -1,0 +1,160 @@
+---
+title: "Send Push Notifications from Code"
+sidebarTitle: "Push Notifications API"
+description: "Send or schedule push notifications with one REST API request, for example from n8n, Zapier, or your own scripts."
+keywords:
+  - "push"
+  - "api"
+  - "rest"
+  - "automation"
+  - "n8n"
+  - "zapier"
+  - "access groups"
+  - "schedule"
+---
+
+Your site can send push notifications to your app's members with one REST API request. Use it to automate pushes from tools like n8n or Zapier, or from your own code. It's the same request the **Send push** button on **Blockli → Push** makes.
+
+Push notifications need your Apple and Firebase keys set up in Studio first. See [Push Notifications](/plugin/push-notifications).
+
+## Authenticate
+
+The request must come from a site admin. Use a WordPress application password with HTTP Basic auth:
+
+<Steps>
+  <Step title="Create an application password">
+    In WordPress, open **Users → Profile** for an admin account. Under **Application Passwords**, enter a name such as `n8n` and click **Add New Application Password**. Copy the password.
+  </Step>
+  <Step title="Send it with each request">
+    Use the admin's username and the application password as Basic auth credentials.
+  </Step>
+</Steps>
+
+<Warning>
+  An application password can do anything its admin account can, not only send pushes. Keep it in your automation tool's credential store, never in shared code or a repository. To stop an automation, revoke its password in the admin's profile.
+</Warning>
+
+## Send a push
+
+```bash Send to everyone
+curl -X POST "https://your-site.com/wp-json/blockli-mobile/v1/push/send" \
+  -u "admin-username:xxxx xxxx xxxx xxxx xxxx xxxx" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "New lesson is live",
+    "body": "Module 3 is ready. Tap to start.",
+    "link": "https://your-site.com/courses/module-3"
+  }'
+```
+
+The push is sent right away and can't be recalled. With no audience fields, it goes to everyone with the app.
+
+### Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `body` | string | **Required.** The message. |
+| `title` | string | The bold first line. |
+| `image` | string | URL of an image to show with the push. |
+| `link` | string | A page on your site that tapping the push opens in the app. Leave it out to just open the app. |
+| `data` | object | Extra values passed to the app with the push. |
+| `send_at` | string | Send later instead of now. See [Schedule a push](#schedule-a-push). |
+| `group_ids` | integer[] | Send only to members of these access groups. See [Choose who gets it](#choose-who-gets-it). |
+| `group_match` | string | `any` (default) or `all`. |
+| `segments` | object[] | Send to members matched by live filters. |
+| `user_ids` | integer[] | Send only to these WordPress users. |
+
+## Choose who gets it
+
+### Access groups
+
+Send to the members of one or more access groups, the audiences you create in **Blockli → Content Gates → Audiences**. Agents call them access groups. Find a group's ID there, or ask an agent to list your access groups.
+
+```json
+{
+  "title": "Members-only update",
+  "body": "The workshop replay is up.",
+  "group_ids": [12, 15],
+  "group_match": "any"
+}
+```
+
+- `any` reaches people in at least one of the groups.
+- `all` reaches only people in every group.
+
+If nobody matches, nothing is sent and the response shows `"total": 0`. It never falls back to sending to everyone.
+
+### Live filters
+
+`segments` targets members without creating an access group first. Each filter adds more people to the push.
+
+```json
+{
+  "body": "New resources for course students.",
+  "segments": [
+    { "type": "learndash_course", "values": [101, 102], "match": "any" },
+    { "type": "profile_type", "values": ["coach"] }
+  ]
+}
+```
+
+| `type` | `values` |
+| --- | --- |
+| `profile_type` | BuddyBoss profile type slugs. |
+| `social_group` | BuddyBoss social group IDs. Supports `match`. |
+| `learndash_course` | LearnDash course IDs. Supports `match`. |
+| `membership` | Uses `items` instead of `values`: a list of `{ "type": "<condition type>", "value": "<id>" }`, such as a LearnDash group or a MemberPress membership. Supports `match`. |
+
+You can send `group_ids` and `segments` together. The push reaches everyone who matches any of them.
+
+### Specific people
+
+`user_ids` sends to specific WordPress users. Don't combine it with `group_ids` or `segments`: when either is present, `user_ids` is ignored.
+
+### Notification preferences
+
+Pushes sent to access groups, filters, or specific people skip members who turned off admin notifications in the app. A push to everyone reaches every device.
+
+## Schedule a push
+
+Add `send_at` with a date and time in your site's time zone, from 2 minutes to 90 days ahead:
+
+```json
+{
+  "title": "Live session tonight",
+  "body": "We go live at 7pm. See you there.",
+  "group_ids": [12],
+  "send_at": "2026-12-01 18:00"
+}
+```
+
+Who receives it is worked out when it goes out, so members who join a group in the meantime are included. Scheduled pushes appear in **Blockli → Push → Scheduled**, where you can edit or cancel them.
+
+## Responses
+
+A push sent now returns the delivery counts:
+
+```json
+{
+  "success": true,
+  "sent": 240,
+  "failed": 2,
+  "total": 242
+}
+```
+
+A scheduled push returns `"scheduled": true` and the scheduled push.
+
+| Status | Meaning |
+| --- | --- |
+| `400` | `body` is missing, `send_at` can't be read or is out of range, or the send failed. The response's `message` says which. |
+| `401` | The username or application password is wrong. |
+| `403` | The account isn't a site admin. |
+
+Every push, including ones sent through the API, shows in **Blockli → Push → History** with how many were delivered and how many failed.
+
+## Create an audience with an agent
+
+If you connect an [AI agent](/ai/overview), it can create and manage access groups for you with the `save-access-group` tool, then you use the new group's ID in `group_ids`. Each access group has one condition, such as a membership or a course. To reach people who match two conditions, create two groups and send with `"group_match": "all"`.
+
+Agents can also send pushes themselves. See [Push notifications by chat](/ai/push).

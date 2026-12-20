@@ -177,6 +177,56 @@ To make a change undoable, take a snapshot before you change anything, then log 
 
 The change log can restore posts, post meta, term meta, terms, options, and database rows. A tool that doesn't log its changes can't be undone. Logging is up to you.
 
+## Add a playbook
+
+When a job takes several of your tools in a set order, add a playbook: a short step-by-step guide your agent follows. Register it next to your tools, in the same `blockli_ai_ready` callback:
+
+```php blockli-ai-tool-example.php
+add_action(
+	'blockli_ai_ready',
+	function () {
+		require_once __DIR__ . '/class-example-set-tagline-tool.php';
+
+		blockli_register_ai_tool(new Example_Set_Tagline_Tool());
+
+		if (function_exists('blockli_register_ai_playbook')) {
+			blockli_register_ai_playbook(
+				array(
+					'slug'         => 'example-refresh-tagline',
+					'title'        => 'Refresh the site tagline',
+					'summary'      => 'When the customer wants a new tagline for the site.',
+					'tools'        => array('example-set-tagline'),
+					'steps'        => array(
+						'Suggest three taglines that match the site and ask the customer to pick one.',
+						'Call example-set-tagline with preview: true and show the change.',
+						'When the customer agrees, call it again without preview.',
+					),
+					'ask_customer' => 'Which tagline to use.',
+				)
+			);
+		}
+	}
+);
+```
+
+| Field | What it is for |
+| --- | --- |
+| `slug` | Lowercase letters, numbers, and single dashes. Use the same prefix as your tools. |
+| `title` | What the playbook gets done. |
+| `summary` | One line on when to use it. Agents choose a playbook from this line. |
+| `tools` | The slugs of the tools it uses. While any of them is missing, the playbook is hidden. |
+| `steps` | The steps in order, as plain text that names the tools. Up to 20. |
+| `ask_customer` | Optional: what to confirm with or collect from the customer. |
+| `source` | Optional: the name shown for where it came from. Defaults to your plugin's name. |
+
+The usual rules still apply when an agent follows a playbook: it previews changes and asks before two-step actions. You don't need to repeat them in your steps.
+
+Playbooks follow the same safety rules as tools. A playbook with a slug that's already taken, a missing title or summary, or no steps is skipped and written to the PHP error log as `[Blockli AI] Skipped playbook ...`, and the rest keep working. Agents see your playbooks in `list-playbooks` and in `get-started`, under your plugin's name.
+
+<Note>
+  The `function_exists()` check keeps your plugin working on Blockli versions from before playbooks. Playbooks arrive with a coming Blockli plugin update.
+</Note>
+
 ## Where your tools appear
 
 Agents [find your tools when they need them](/ai/tools#how-your-agent-finds-tools):

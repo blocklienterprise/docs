@@ -28,11 +28,16 @@ If you connected your agent before this change, refresh the connector's tools on
 
 Tools marked **two-step** first show what will happen and return a confirmation. The agent only goes ahead after you agree.
 
+## Playbooks
+
+Playbooks are step-by-step guides your agent follows for jobs that take several tools, such as building an app page, setting up the menus, or sending a push notification. Blockli includes its own, and plugins built for your site can [add their own](/ai/custom-tools#add-a-playbook). Your agent checks them before a job like this, so you don't need to name them.
+
 ## Start and undo
 
 | Tool | What it does |
 | --- | --- |
-| `get-started` | What your site and app have, active plugins, app pages, and the rules the agent follows. |
+| `get-started` | What your site and app have, active plugins, app pages, how many playbooks there are, and the rules the agent follows. |
+| `list-playbooks`, `get-playbook` | The step-by-step guides for this site, and the steps of one. |
 | `list-changes` | The AI changes from the last 30 days. |
 | `undo-change` | Puts back what a change altered (**two-step**). Refused if the same thing was changed again since. |
 
